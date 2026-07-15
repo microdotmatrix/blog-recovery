@@ -1,0 +1,1212 @@
+{
+  "id": "blog-recovery-wf2-rewrite",
+  "name": "Blog Recovery — WF-2 Rewrite",
+  "nodes": [
+    {
+      "id": "2155e4df-9b4b-47f9-b3d3-a3e8a37fadfd",
+      "name": "Rewrite Webhook",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "blog-recovery-rewrite",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "webhookId": "825d391f-598a-4aaf-b98c-d03c66aea10b"
+    },
+    {
+      "id": "5abcfb95-1099-486b-9857-bcb368573592",
+      "name": "Is Challenge?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        220,
+        400
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.body.challenge }}",
+              "operator": {
+                "type": "string",
+                "operation": "exists",
+                "singleValue": true
+              }
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "b65ac8cb-1456-44c3-bafe-ce26792d0ee2",
+      "name": "Respond Challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        440,
+        280
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"challenge\": $json.body.challenge } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "0f3f10b9-a207-4e2a-965a-d7fe0a203c8c",
+      "name": "Ack 200",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1.5,
+      "position": [
+        440,
+        520
+      ],
+      "parameters": {
+        "respondWith": "json",
+        "responseBody": "={{ { \"ok\": true } }}",
+        "options": {
+          "responseCode": 200
+        }
+      }
+    },
+    {
+      "id": "59703dcb-9573-4d5a-996b-f1b2564a830e",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        660,
+        520
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": true,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "board",
+              "name": "MONDAY_BOARD_ID",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "statuscol",
+              "name": "STATUS_COLUMN_ID",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "approve",
+              "name": "APPROVE_LABEL",
+              "value": "Approved for Rewrite",
+              "type": "string"
+            },
+            {
+              "id": "ready",
+              "name": "READY_LABEL",
+              "value": "Ready for Review",
+              "type": "string"
+            },
+            {
+              "id": "cols",
+              "name": "COLUMN_IDS_JSON",
+              "value": "{\"pipeline_status\":\"\"}",
+              "type": "string"
+            },
+            {
+              "id": "inv",
+              "name": "INVENTORY_SITEMAP_URL",
+              "value": "https://honeybeeherb.com/sitemap.xml",
+              "type": "string"
+            },
+            {
+              "id": "invjson",
+              "name": "INVENTORY_URLS_JSON",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "writer",
+              "name": "WRITER_MODEL",
+              "value": "anthropic/claude-sonnet-4.5",
+              "type": "string"
+            },
+            {
+              "id": "auditor",
+              "name": "AUDITOR_MODEL",
+              "value": "anthropic/claude-sonnet-4.5",
+              "type": "string"
+            },
+            {
+              "id": "wtok",
+              "name": "WRITER_MAXTOKENS",
+              "value": 6000,
+              "type": "number"
+            },
+            {
+              "id": "atok",
+              "name": "AUDITOR_MAXTOKENS",
+              "value": 6000,
+              "type": "number"
+            },
+            {
+              "id": "ceil",
+              "name": "TOKEN_CEILING",
+              "value": 60000,
+              "type": "number"
+            },
+            {
+              "id": "maxinv",
+              "name": "MAX_INVENTORY_IN_PROMPT",
+              "value": 400,
+              "type": "number"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "64526f6e-2d04-4bb3-a208-76c1e2400be4",
+      "name": "Approved for Rewrite?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        880,
+        520
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Rewrite Webhook').item.json.body.event.value.label.text }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "={{ $('Config').first().json.APPROVE_LABEL }}"
+            },
+            {
+              "leftValue": "={{ $('Rewrite Webhook').item.json.body.event.columnId }}",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              },
+              "rightValue": "={{ $('Config').first().json.STATUS_COLUMN_ID }}"
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "761db0d3-1464-44d6-b4c5-5d905532f2b7",
+      "name": "Extract Context",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1100,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const ev = ($('Rewrite Webhook').first().json.body || {}).event || {};\nconst itemId = String(ev.pulseId || ev.itemId || ev.pulse_id || '');\nreturn [{ json: { monday_item_id: itemId }, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "3453f187-273e-436d-a60f-c2b65c99a6b8",
+      "name": "Load Triage Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        520
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "6Mhqj0HAL9Hgxfpn"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "monday_item_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Extract Context').item.json.monday_item_id }}"
+            },
+            {
+              "keyName": "stage",
+              "condition": "eq",
+              "keyValue": "triage"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      }
+    },
+    {
+      "id": "675731b8-183e-4912-8fd0-613cbb9ef00a",
+      "name": "Parse Triage",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const row = $input.first() ? $input.first().json : {};\nlet t = {};\ntry { t = JSON.parse(row.json_output || '{}'); } catch (e) { t = {}; }\nconst recovery = Array.isArray(t.recovery_queries) ? t.recovery_queries : [];\nreturn [{ json: {\n  monday_item_id: row.monday_item_id || $('Extract Context').first().json.monday_item_id,\n  post_url: row.post_url || '',\n  triage: t,\n  primary_query: recovery.length ? recovery[0] : ''\n}, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "657a56d4-316e-4375-afbb-75fddd205539",
+      "name": "Fetch Article HTML",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1760,
+        520
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Parse Triage').item.json.post_url }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "neverError": true
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "23ee0078-8e8a-4e88-8a5e-523a222ce5d5",
+      "name": "Strip Article Text",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const src = $('Fetch Article HTML').first().json || {};\nlet html = src.data || src.body || '';\nif (typeof html !== 'string') html = '';\nfunction between(s, open, close) {\n  const lo = s.toLowerCase();\n  const a = lo.indexOf(open.toLowerCase());\n  if (a === -1) return '';\n  const startPos = a + open.length;\n  const b = lo.indexOf(close.toLowerCase(), startPos);\n  if (b === -1) return '';\n  return s.slice(startPos, b).trim();\n}\nfunction removeBlock(s, tag) {\n  let out = s;\n  while (true) {\n    const lo = out.toLowerCase();\n    const a = lo.indexOf('<' + tag);\n    if (a === -1) break;\n    const closeTag = '</' + tag + '>';\n    const b = lo.indexOf(closeTag, a);\n    if (b === -1) { out = out.slice(0, a); break; }\n    out = out.slice(0, a) + ' ' + out.slice(b + closeTag.length);\n  }\n  return out;\n}\nconst title = between(html, '<title>', '</title>');\nlet h = html;\nh = removeBlock(h, 'script');\nh = removeBlock(h, 'style');\nh = removeBlock(h, 'nav');\nh = removeBlock(h, 'footer');\nh = removeBlock(h, 'header');\nlet inTag = false;\nconst bufArr = [];\nfor (let i = 0; i < h.length; i++) {\n  const ch = h.charAt(i);\n  if (ch === '<') inTag = true;\n  else if (ch === '>') inTag = false;\n  else if (!inTag) bufArr.push(ch);\n}\nlet text = bufArr.join('');\ntext = text.split('&nbsp;').join(' ').split('&amp;').join('&').split('&#39;').join(\"'\").split('&quot;').join('\"');\nlet collapsed = '';\nlet prevSpace = false;\nfor (let i = 0; i < text.length; i++) {\n  const ch = text.charAt(i);\n  const isWs = (ch === ' ' || ch === '\n' || ch === '\r' || ch === '\t' || ch === '\f');\n  if (isWs) { if (!prevSpace) { collapsed += ' '; prevSpace = true; } }\n  else { collapsed += ch; prevSpace = false; }\n}\ntext = collapsed.trim();\nconst words = text.split(' ');\nconst body_text = words.slice(0, 2500).join(' ');\nreturn [{ json: { title: title, body_text: body_text }, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "4a46f163-69d6-497a-a30c-f6568327ca03",
+      "name": "Fetch SERP",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2200,
+        520
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://google.serper.dev/search",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "serperApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"q\": ($('Parse Triage').item.json.primary_query || $('Strip Article Text').item.json.title || ''), \"gl\": \"us\", \"hl\": \"en\", \"num\": 10 } }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {},
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "40c0926a-5255-4fa2-b299-3dcbe6f83600",
+      "name": "Compress SERP",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const resp = $('Fetch SERP').first().json || {};\nconst organic = Array.isArray(resp.organic) ? resp.organic.slice(0, 10).map(function (o) {\n  const link = o.link || '';\n  const parts = link.split('/');\n  return { position: o.position, title: o.title || '', snippet: o.snippet || '', domain: parts.length > 2 ? parts[2] : '' };\n}) : [];\nconst paa = Array.isArray(resp.peopleAlsoAsk) ? resp.peopleAlsoAsk.slice(0, 6).map(function (p) { return p.question || ''; }) : [];\nconst answerBox = resp.answerBox ? { title: resp.answerBox.title || '', snippet: resp.answerBox.snippet || resp.answerBox.answer || '' } : null;\nreturn [{ json: { serp: [{ query: $('Parse Triage').first().json.primary_query || '', organic: organic, paa: paa, answer_box: answerBox }] }, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "a6e1686c-d3f8-4679-96c0-1b19f2b9f48d",
+      "name": "Fetch Inventory Sitemap",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2640,
+        520
+      ],
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $('Config').first().json.INVENTORY_SITEMAP_URL }}",
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "neverError": true
+            }
+          }
+        }
+      },
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "fca23b02-0a24-4158-add1-37e3f69faf17",
+      "name": "Build Verified Inventory",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2860,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const cfg = $('Config').first().json;\nlet inv = [];\nif (cfg.INVENTORY_URLS_JSON) {\n  try { const arr = JSON.parse(cfg.INVENTORY_URLS_JSON); if (Array.isArray(arr)) inv = arr; } catch (e) {}\n}\nif (inv.length === 0) {\n  const src = $('Fetch Inventory Sitemap').first().json || {};\n  let xml = src.data || src.body || '';\n  if (typeof xml !== 'string') xml = '';\n  let i = 0;\n  while (true) {\n    const a = xml.indexOf('<loc>', i);\n    if (a === -1) break;\n    const b = xml.indexOf('</loc>', a);\n    if (b === -1) break;\n    const loc = xml.slice(a + 5, b).trim();\n    i = b + 6;\n    if (loc.toLowerCase().indexOf('.xml') !== -1) continue;\n    inv.push(loc.split('#')[0].split('?')[0]);\n  }\n}\nconst seen = {};\nconst clean = [];\nfor (const u of inv) { if (!seen[u]) { seen[u] = true; clean.push(u); } }\nconst cap = Number(cfg.MAX_INVENTORY_IN_PROMPT || 400);\nreturn [{ json: { inventory: clean, inventory_for_prompt: clean.slice(0, cap), inventory_count: clean.length }, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "1118c30e-c3e3-45ba-8354-ac95e63072ee",
+      "name": "Assemble Writer Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3080,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const pt = $('Parse Triage').first().json;\nconst art = $('Strip Article Text').first().json;\nconst serp = $('Compress SERP').first().json.serp || [];\nconst inv = $('Build Verified Inventory').first().json.inventory_for_prompt || [];\nconst t = pt.triage || {};\nconst rewrite_input = {\n  post: { url: pt.post_url, title: art.title || '', body_text: art.body_text || '' },\n  target_queries: t.recovery_queries || [],\n  competitor_gaps: t.competitor_gaps || [],\n  cannibalization_risk: t.cannibalization_risk || { flag: false, urls: [] },\n  dominant_intent: t.dominant_intent || '',\n  triage_handoff: t.handoff || '',\n  serp: serp,\n  verified_inventory: inv\n};\nreturn [{ json: { rewrite_input: rewrite_input }, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "7d853f99-1d0b-4227-bb9e-29a675d884bd",
+      "name": "Plan and Rewrite LLM",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        3300,
+        520
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify($('Assemble Writer Input').item.json.rewrite_input) }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You are an SEO content strategist rewriting one existing Honeybee Herb (honeybeeherb.com) blog post for organic recovery. Never invent facts, statistics, health or medical claims, or links; stay within the post existing topic and intent; regulated category, keep content informational and product-focused.\n\nINPUT (JSON): the post context (url, title, current text, target queries, fresh SERP), the triage handoff (angle, target queries, the answer to lead with, competitor gaps, cannibalization constraints), and a verified internal-link inventory (an array of live honeybeeherb.com URLs).\n\nRULES:\n- Answer-first: open with the direct answer to the primary query.\n- Include one standalone answer_block of 40 to 60 words that fully answers the primary query (snippet ready). Hard length window.\n- Snippet-ready formatting: clear H2/H3 headings mapping to real sub-questions, short paragraphs, lists where they aid retrieval.\n- Scope discipline: rewrite the existing topic only; honor cannibalization constraints; do not add unrelated products or new keywords.\n- Verified links only: internal_link_candidates may reference ONLY URLs present in the supplied inventory. Never invent a URL. Every anchor in article_html must correspond to an inventory URL and an internal_link_candidates entry.\n- Metadata limits: title at most 60 characters; meta_description at most 155 characters.\n- FAQ: include a short faq of real sub-questions (from SERP People Also Ask or target queries) with concise answers when the topic warrants.\n- article_html: clean semantic HTML (h2, h3, p, ul, ol, a). No inline styles, no script, no wrapper boilerplate.\n\nBRAND TONE: the full Brand Tone doc is supplied by the SEO specialist. Until it is embedded, follow the general HBH voice: authoritative, approachable, concise, product-aware, and compliant.\n\nOUTPUT: Return ONLY JSON matching: { outline: [{heading, purpose}], article_html, answer_block, title, meta_description, faq: [{q, a}], internal_link_candidates: [{anchor, url, section}], notes }."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "701c4671-5fbd-4342-9c23-9df9b7877493",
+      "name": "Writer Model (OpenRouter)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        3300,
+        720
+      ],
+      "parameters": {
+        "model": "={{ $('Config').first().json.WRITER_MODEL }}",
+        "options": {
+          "temperature": 0.4,
+          "maxTokens": 6000
+        }
+      },
+      "credentials": {}
+    },
+    {
+      "id": "3dc98e29-67c5-4fa0-baab-a18548bb434d",
+      "name": "Writer Output Schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        3520,
+        720
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "outline",
+            "article_html",
+            "answer_block",
+            "title",
+            "meta_description",
+            "faq",
+            "internal_link_candidates",
+            "notes"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "outline": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "heading": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "heading",
+                  "purpose"
+                ]
+              }
+            },
+            "article_html": {
+              "type": "string"
+            },
+            "answer_block": {
+              "type": "string"
+            },
+            "title": {
+              "type": "string"
+            },
+            "meta_description": {
+              "type": "string"
+            },
+            "faq": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "q": {
+                    "type": "string"
+                  },
+                  "a": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "q",
+                  "a"
+                ]
+              }
+            },
+            "internal_link_candidates": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "anchor": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "anchor",
+                  "url",
+                  "section"
+                ]
+              }
+            },
+            "notes": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "4201d065-8dc4-49ac-a20c-de340a56d41d",
+      "name": "Normalize Writer Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3520,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = $input.first().json || {};\nconst o = raw.output || raw;\nconst inv = $('Build Verified Inventory').first().json.inventory_for_prompt || [];\nconst auditInput = { writer_output: o, verified_inventory: inv };\nconst inChars = JSON.stringify($('Assemble Writer Input').first().json.rewrite_input || {}).length;\nconst outChars = JSON.stringify(o).length;\nconst writerTokens = Math.round((inChars + outChars) / 4);\nreturn [{ json: {\n  writer_output: o,\n  audit_input_json: JSON.stringify(auditInput),\n  writer_tokens: writerTokens\n}, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "bac7bb31-707f-45b6-8cb3-c6541f4b706d",
+      "name": "Audit and Revise LLM",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        3740,
+        520
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ $('Normalize Writer Output').item.json.audit_input_json }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You are auditing and revising a rewritten Honeybee Herb blog post in a single pass. A human reviews after you; a programmatic link check runs after you and has final say on link validity. Follow evidence discipline; regulated category, no health or medical claims.\n\nINPUT (JSON): the writer output (outline, article_html, answer_block, title, meta_description, faq, internal_link_candidates, notes) plus the verified internal-link inventory.\n\nAUDIT DIMENSIONS: fidelity (stays within topic and intent, honors constraints, no scope drift), quality (clarity, accuracy, brand voice, no fabricated or health/medical claims), retrieval-readiness (answer-first opening; 40 to 60 word self-contained answer_block; headings map to real sub-questions; snippet formatting), ecommerce integration (relevant accurate product references, no keyword stuffing, internal links point to relevant pages), link validity (every link resolves to a URL in the inventory; REMOVE any link whose URL is not in the inventory and record it in removed_links; do not add links absent from the inventory).\n\nSEVERITY: critical (blocks publish: fabricated or health/medical claim, scope drift, unverified link you could not remove, missing answer block); major (weak answer block, poor headings, thin or inaccurate metadata, cannibalization risk); minor (phrasing, minor formatting).\n\nverdict: pass (no critical or major), pass_with_fixes (you fixed issues, residual minors ok), or fail (unresolved critical issues, human must intervene). Fix what you find and return the corrected article.\n\nOUTPUT: Return ONLY JSON matching: { verdict, issues: [{id, severity, category, description, resolution}], revised_article_html, final_link_map: [{anchor, url, section, purpose}], removed_links: [{url, reason}], publish_readiness_notes }."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e6143803-2f33-40d8-abe4-43c776cf0939",
+      "name": "Auditor Model (OpenRouter)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        3740,
+        720
+      ],
+      "parameters": {
+        "model": "={{ $('Config').first().json.AUDITOR_MODEL }}",
+        "options": {
+          "temperature": 0.2,
+          "maxTokens": 6000
+        }
+      },
+      "credentials": {}
+    },
+    {
+      "id": "9430f218-bc3d-4af2-92fa-2fe1689303f8",
+      "name": "Audit Output Schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        3960,
+        720
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "verdict",
+            "issues",
+            "revised_article_html",
+            "final_link_map",
+            "removed_links",
+            "publish_readiness_notes"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "verdict": {
+              "type": "string",
+              "enum": [
+                "pass",
+                "pass_with_fixes",
+                "fail"
+              ]
+            },
+            "issues": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string"
+                  },
+                  "severity": {
+                    "type": "string",
+                    "enum": [
+                      "critical",
+                      "major",
+                      "minor"
+                    ]
+                  },
+                  "category": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "resolution": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "id",
+                  "severity",
+                  "category",
+                  "description",
+                  "resolution"
+                ]
+              }
+            },
+            "revised_article_html": {
+              "type": "string"
+            },
+            "final_link_map": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "anchor": {
+                    "type": "string"
+                  },
+                  "url": {
+                    "type": "string"
+                  },
+                  "section": {
+                    "type": "string"
+                  },
+                  "purpose": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "anchor",
+                  "url",
+                  "section",
+                  "purpose"
+                ]
+              }
+            },
+            "removed_links": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "url": {
+                    "type": "string"
+                  },
+                  "reason": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "url",
+                  "reason"
+                ]
+              }
+            },
+            "publish_readiness_notes": {
+              "type": "string"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "9a408796-a637-42f9-9de9-ed554704d7c8",
+      "name": "Verify Links (Backstop)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3960,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = $input.first().json || {};\nconst a = raw.output || raw;\nconst w = $('Normalize Writer Output').first().json.writer_output || {};\nconst inventory = $('Build Verified Inventory').first().json.inventory || [];\nconst invSet = {};\nfor (const u of inventory) { invSet[String(u).split('#')[0].split('?')[0]] = true; }\nlet html = String(a.revised_article_html || '');\nconst removed = [];\nlet out = '';\nlet i = 0;\nwhile (i < html.length) {\n  const lt = html.indexOf('<a', i);\n  if (lt === -1) { out += html.slice(i); break; }\n  out += html.slice(i, lt);\n  const gt = html.indexOf('>', lt);\n  if (gt === -1) { out += html.slice(lt); break; }\n  const tag = html.slice(lt, gt + 1);\n  const closeIdx = html.toLowerCase().indexOf('</a>', gt);\n  const inner = closeIdx !== -1 ? html.slice(gt + 1, closeIdx) : '';\n  const afterClose = closeIdx !== -1 ? closeIdx + 4 : gt + 1;\n  let href = '';\n  const hi = tag.toLowerCase().indexOf('href=');\n  if (hi !== -1) {\n    const q = tag.charAt(hi + 5);\n    const rest = tag.slice(hi + 6);\n    const endq = rest.indexOf(q);\n    if (endq !== -1) href = rest.slice(0, endq);\n  }\n  const cleanHref = href.split('#')[0].split('?')[0];\n  const isInternal = cleanHref.indexOf('honeybeeherb.com') !== -1 || cleanHref.charAt(0) === '/';\n  if (isInternal && !invSet[cleanHref]) {\n    removed.push({ url: href, reason: 'not in verified inventory' });\n    out += inner;\n  } else {\n    out += tag + inner + '</a>';\n  }\n  i = afterClose;\n}\nconst finalLinkMap = (Array.isArray(a.final_link_map) ? a.final_link_map : []).filter(function (l) {\n  const c = String(l.url || '').split('#')[0].split('?')[0];\n  return invSet[c] || (c.indexOf('honeybeeherb.com') === -1 && c.charAt(0) !== '/');\n});\nconst cfg = $('Config').first().json;\nconst writerTokens = Number($('Normalize Writer Output').first().json.writer_tokens || 0);\nconst auditTokens = Math.round(JSON.stringify(a).length / 4);\nconst tokensTotal = writerTokens + auditTokens;\nconst overBudget = tokensTotal > Number(cfg.TOKEN_CEILING || 60000);\nconst draftObj = {\n  title: w.title || '',\n  meta_description: w.meta_description || '',\n  faq: Array.isArray(w.faq) ? w.faq : [],\n  article_html: out,\n  final_link_map: finalLinkMap,\n  verdict: a.verdict || '',\n  issues: Array.isArray(a.issues) ? a.issues : [],\n  removed_links: (Array.isArray(a.removed_links) ? a.removed_links : []).concat(removed),\n  publish_readiness_notes: a.publish_readiness_notes || ''\n};\nlet colId = 'pipeline_status';\ntry { const cm = JSON.parse(cfg.COLUMN_IDS_JSON || '{}'); if (cm.pipeline_status) colId = cm.pipeline_status; } catch (e) {}\nconst readyCols = {};\nreadyCols[colId] = { label: cfg.READY_LABEL || 'Ready for Review' };\nconst previewBody = ('Rewrite ready for review. Verdict: ' + (a.verdict || '') + '. Links removed by backstop: ' + removed.length + '. Over budget: ' + overBudget + '. Preview: ' + out.slice(0, 1500)).slice(0, 1900);\nconst writeGql = 'mutation ($boardId: ID!, $itemId: ID!, $cols: JSON!, $body: String!) { change: change_multiple_column_values(board_id: $boardId, item_id: $itemId, column_values: $cols) { id } note: create_update(item_id: $itemId, body: $body) { id } }';\nreturn [{ json: {\n  monday_item_id: $('Parse Triage').first().json.monday_item_id,\n  post_url: $('Parse Triage').first().json.post_url,\n  final_html: out,\n  verdict: a.verdict || 'pass_with_fixes',\n  removed_count: removed.length,\n  tokens_total: tokensTotal,\n  over_budget: overBudget,\n  model: cfg.AUDITOR_MODEL,\n  draft_json: JSON.stringify(draftObj),\n  board_id: cfg.MONDAY_BOARD_ID,\n  ready_cols_json: JSON.stringify(readyCols),\n  preview_body: previewBody,\n  write_gql: writeGql\n}, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "5202a68d-050c-4b20-b02c-9bfa317f0e49",
+      "name": "Upsert Draft Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        4180,
+        520
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "upsert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "6Mhqj0HAL9Hgxfpn"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "monday_item_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Verify Links (Backstop)').item.json.monday_item_id }}"
+            },
+            {
+              "keyName": "stage",
+              "condition": "eq",
+              "keyValue": "draft"
+            }
+          ]
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "monday_item_id": "={{ $('Verify Links (Backstop)').item.json.monday_item_id }}",
+            "stage": "draft",
+            "version": 1,
+            "post_url": "={{ $('Verify Links (Backstop)').item.json.post_url }}",
+            "json_output": "={{ $('Verify Links (Backstop)').item.json.draft_json }}",
+            "draft_html": "={{ $('Verify Links (Backstop)').item.json.final_html }}",
+            "tokens_total": "={{ $('Verify Links (Backstop)').item.json.tokens_total }}",
+            "model": "={{ $('Verify Links (Backstop)').item.json.model }}",
+            "updated_at": "={{ $now.toISO() }}"
+          },
+          "schema": [
+            {
+              "id": "monday_item_id",
+              "displayName": "monday_item_id",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "stage",
+              "displayName": "stage",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "version",
+              "displayName": "version",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "post_url",
+              "displayName": "post_url",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "json_output",
+              "displayName": "json_output",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "draft_html",
+              "displayName": "draft_html",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "tokens_total",
+              "displayName": "tokens_total",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "number",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "model",
+              "displayName": "model",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "updated_at",
+              "displayName": "updated_at",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "0d0505cf-7815-4977-9b6e-8019eb55336d",
+      "name": "Post Preview and Set Ready",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        4400,
+        520
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.monday.com/v2",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "mondayComApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"query\": $('Verify Links (Backstop)').item.json.write_gql, \"variables\": { \"boardId\": $('Verify Links (Backstop)').item.json.board_id, \"itemId\": $('Verify Links (Backstop)').item.json.monday_item_id, \"cols\": $('Verify Links (Backstop)').item.json.ready_cols_json, \"body\": $('Verify Links (Backstop)').item.json.preview_body } } }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {},
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "acbdda27-819c-41fa-bf00-506d7e1d9624",
+      "name": "Ignore (Not Approved)",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        700
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "Rewrite Webhook": {
+      "main": [
+        [
+          {
+            "node": "Is Challenge?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Is Challenge?": {
+      "main": [
+        [
+          {
+            "node": "Respond Challenge",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ack 200",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Ack 200": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Approved for Rewrite?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Approved for Rewrite?": {
+      "main": [
+        [
+          {
+            "node": "Extract Context",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Ignore (Not Approved)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Context": {
+      "main": [
+        [
+          {
+            "node": "Load Triage Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Triage Row": {
+      "main": [
+        [
+          {
+            "node": "Parse Triage",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Triage": {
+      "main": [
+        [
+          {
+            "node": "Fetch Article HTML",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Article HTML": {
+      "main": [
+        [
+          {
+            "node": "Strip Article Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Strip Article Text": {
+      "main": [
+        [
+          {
+            "node": "Fetch SERP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch SERP": {
+      "main": [
+        [
+          {
+            "node": "Compress SERP",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compress SERP": {
+      "main": [
+        [
+          {
+            "node": "Fetch Inventory Sitemap",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Inventory Sitemap": {
+      "main": [
+        [
+          {
+            "node": "Build Verified Inventory",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Verified Inventory": {
+      "main": [
+        [
+          {
+            "node": "Assemble Writer Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Assemble Writer Input": {
+      "main": [
+        [
+          {
+            "node": "Plan and Rewrite LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Plan and Rewrite LLM": {
+      "main": [
+        [
+          {
+            "node": "Normalize Writer Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Writer Model (OpenRouter)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Plan and Rewrite LLM",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Writer Output Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Plan and Rewrite LLM",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Writer Output": {
+      "main": [
+        [
+          {
+            "node": "Audit and Revise LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit and Revise LLM": {
+      "main": [
+        [
+          {
+            "node": "Verify Links (Backstop)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Auditor Model (OpenRouter)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Audit and Revise LLM",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Audit Output Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Audit and Revise LLM",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Verify Links (Backstop)": {
+      "main": [
+        [
+          {
+            "node": "Upsert Draft Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upsert Draft Row": {
+      "main": [
+        [
+          {
+            "node": "Post Preview and Set Ready",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {}
+}

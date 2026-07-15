@@ -1,0 +1,221 @@
+{
+  "id": "blog-recovery-error-handler",
+  "name": "Blog Recovery — Error Handler",
+  "nodes": [
+    {
+      "id": "83622865-f4fe-45d8-9ce1-27c35a37f220",
+      "name": "On Workflow Error",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [
+        240,
+        300
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "d9e22810-4f97-4aa6-883a-98293e292922",
+      "name": "Build Error Record",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        460,
+        300
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const items = $input.all();\nconst src = items.length ? items[0].json : {};\nconst exec = src.execution || {};\nconst wf = src.workflow || {};\nconst err = exec.error || src.error || {};\nconst errMsg = (err && (err.message || err.description)) ? String(err.message || err.description) : 'Unknown error';\nconst lastNode = exec.lastNodeExecuted || src.lastNodeExecuted || '';\nlet itemId = '';\ntry {\n  const s = JSON.stringify(src);\n  const key = '\"monday_item_id\"';\n  let idx = s.indexOf(key);\n  if (idx !== -1) {\n    idx += key.length;\n    let out = '';\n    let started = false;\n    for (let i = idx; i < s.length && out.length < 24; i++) {\n      const c = s[i];\n      if (c >= '0' && c <= '9') { out += c; started = true; }\n      else if (started) { break; }\n    }\n    itemId = out;\n  }\n} catch (e) {}\nconst payload = JSON.stringify({\n  workflowId: wf.id || '',\n  executionId: exec.id || '',\n  executionUrl: exec.url || '',\n  lastNode: lastNode,\n  error: errMsg\n}).slice(0, 8000);\nconst evaluation = ('[' + (wf.name || 'unknown') + '] ' + lastNode + ': ' + errMsg).slice(0, 500);\nconst gql = 'mutation ($itemId: ID!, $body: String!) { create_update (item_id: $itemId, body: $body) { id } }';\nreturn [{ json: {\n  workflow_name: wf.name || 'unknown',\n  success: false,\n  evaluation: evaluation,\n  payload: payload,\n  monday_item_id: itemId,\n  gql: gql\n} }];"
+      }
+    },
+    {
+      "id": "d60fd7fc-f184-471a-a229-58c4d06366ba",
+      "name": "Log to Execution Log",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        680,
+        300
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "insert",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "tBjQTa2qRZflhq17"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "workflow_name": "={{ $json.workflow_name }}",
+            "success": "={{ $json.success }}",
+            "payload": "={{ $json.payload }}",
+            "evaluation": "={{ $json.evaluation }}"
+          },
+          "schema": [
+            {
+              "id": "workflow_name",
+              "displayName": "workflow_name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "success",
+              "displayName": "success",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "boolean",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "payload",
+              "displayName": "payload",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "evaluation",
+              "displayName": "evaluation",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "2eab516d-84f5-4054-9f09-55d8e6002e74",
+      "name": "Has Monday Item?",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        900,
+        300
+      ],
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "loose"
+          },
+          "conditions": [
+            {
+              "leftValue": "={{ $('Build Error Record').item.json.monday_item_id }}",
+              "operator": {
+                "type": "string",
+                "operation": "notEmpty"
+              },
+              "rightValue": ""
+            }
+          ],
+          "combinator": "and"
+        }
+      }
+    },
+    {
+      "id": "19fc7fff-57db-49f5-93bf-249e35710997",
+      "name": "Post Error Comment to Monday",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        900,
+        300
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.monday.com/v2",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "mondayComApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"query\": $('Build Error Record').item.json.gql, \"variables\": { \"itemId\": $('Build Error Record').item.json.monday_item_id, \"body\": $('Build Error Record').item.json.evaluation } } }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {},
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "39e81b1a-f725-443f-802b-98bd472c312a",
+      "name": "No Item Context",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1120,
+        420
+      ],
+      "parameters": {}
+    }
+  ],
+  "connections": {
+    "On Workflow Error": {
+      "main": [
+        [
+          {
+            "node": "Build Error Record",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Build Error Record": {
+      "main": [
+        [
+          {
+            "node": "Log to Execution Log",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log to Execution Log": {
+      "main": [
+        [
+          {
+            "node": "Has Monday Item?",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Has Monday Item?": {
+      "main": [
+        [
+          {
+            "node": "Post Error Comment to Monday",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Item Context",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {}
+}

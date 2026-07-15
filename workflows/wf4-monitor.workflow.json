@@ -1,0 +1,570 @@
+{
+  "id": "blog-recovery-wf4-monitor",
+  "name": "Blog Recovery — WF-4 Monitor",
+  "nodes": [
+    {
+      "id": "870ff575-caf4-48b9-9986-c358299c9d79",
+      "name": "Monthly Schedule",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        400
+      ],
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "months",
+              "monthsInterval": 1,
+              "triggerAtDayOfMonth": 1,
+              "triggerAtHour": 8
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "c416a479-6252-47d6-aa93-e77099db131f",
+      "name": "Config",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        220,
+        400
+      ],
+      "parameters": {
+        "mode": "manual",
+        "includeOtherFields": false,
+        "assignments": {
+          "assignments": [
+            {
+              "id": "board",
+              "name": "MONDAY_BOARD_ID",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "statuscol",
+              "name": "STATUS_COLUMN_ID",
+              "value": "",
+              "type": "string"
+            },
+            {
+              "id": "published",
+              "name": "PUBLISHED_LABEL",
+              "value": "Published",
+              "type": "string"
+            },
+            {
+              "id": "cols",
+              "name": "COLUMN_IDS_JSON",
+              "value": "{\"recovery_status\":\"\",\"position_delta\":\"\"}",
+              "type": "string"
+            },
+            {
+              "id": "gsc",
+              "name": "GSC_SITE_URL",
+              "value": "sc-domain:honeybeeherb.com",
+              "type": "string"
+            },
+            {
+              "id": "model",
+              "name": "MONITOR_MODEL",
+              "value": "anthropic/claude-haiku-4.5",
+              "type": "string"
+            },
+            {
+              "id": "specialist",
+              "name": "SPECIALIST_NOTE",
+              "value": "Flagged for SEO specialist re-triage.",
+              "type": "string"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "a68f1fcc-a348-4802-ae83-c23594621265",
+      "name": "Fetch Published Items",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        440,
+        400
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.monday.com/v2",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "mondayComApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"query\": \"query ($boardId: ID!, $columnId: String!, $value: String!) { items_page_by_column_values(limit: 100, board_id: $boardId, columns: [{ column_id: $columnId, column_values: [$value] }]) { items { id name } } }\", \"variables\": { \"boardId\": $('Config').first().json.MONDAY_BOARD_ID, \"columnId\": $('Config').first().json.STATUS_COLUMN_ID, \"value\": $('Config').first().json.PUBLISHED_LABEL } } }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {},
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "e6aefb89-0754-4515-a5c8-6fd501941bb3",
+      "name": "Extract Published Items",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        660,
+        400
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const resp = $('Fetch Published Items').first().json || {};\nlet items = [];\ntry {\n  items = (resp.data && resp.data.items_page_by_column_values && resp.data.items_page_by_column_values.items) || [];\n} catch (e) { items = []; }\nconst out = [];\nfor (const it of items) {\n  if (it && it.id) out.push({ json: { monday_item_id: String(it.id), name: it.name || '' }, pairedItem: { item: 0 } });\n}\nconst sd = $getWorkflowStaticData('global');\nsd.monitor = { count: 0, byStatus: {}, decaying: 0 };\nreturn out;"
+      }
+    },
+    {
+      "id": "d0f80f8c-5585-4f49-8094-d1ab33d967e5",
+      "name": "Monitoring Complete",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        1100,
+        280
+      ],
+      "parameters": {}
+    },
+    {
+      "id": "ca633a1e-cfb1-40f9-aab3-458b90d8b5e3",
+      "name": "Rate Limit",
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1100,
+        520
+      ],
+      "parameters": {
+        "resume": "timeInterval",
+        "amount": 2,
+        "unit": "seconds"
+      }
+    },
+    {
+      "id": "086b8f41-fb0a-410d-871e-02a254cf85b8",
+      "name": "Load Baseline Row",
+      "type": "n8n-nodes-base.dataTable",
+      "typeVersion": 1.1,
+      "position": [
+        1320,
+        520
+      ],
+      "parameters": {
+        "resource": "row",
+        "operation": "get",
+        "dataTableId": {
+          "__rl": true,
+          "mode": "id",
+          "value": "6Mhqj0HAL9Hgxfpn"
+        },
+        "matchType": "allConditions",
+        "filters": {
+          "conditions": [
+            {
+              "keyName": "monday_item_id",
+              "condition": "eq",
+              "keyValue": "={{ $('Loop Over Published').item.json.monday_item_id }}"
+            },
+            {
+              "keyName": "stage",
+              "condition": "eq",
+              "keyValue": "triage"
+            }
+          ]
+        },
+        "returnAll": false,
+        "limit": 1
+      }
+    },
+    {
+      "id": "6278c4bd-4d92-4d39-bb8e-f4ac60417780",
+      "name": "Parse Baseline",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1540,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const row = $input.first() ? $input.first().json : {};\nlet t = {};\ntry { t = JSON.parse(row.json_output || '{}'); } catch (e) { t = {}; }\nconst baseline = t.baseline_gsc || {};\nreturn [{ json: {\n  monday_item_id: String(row.monday_item_id || $('Loop Over Published').first().json.monday_item_id),\n  post_url: row.post_url || '',\n  baseline: { clicks: Number(baseline.clicks || 0), impressions: Number(baseline.impressions || 0), position: Number(baseline.position || 0) },\n  has_baseline: !!(baseline && (baseline.clicks != null || baseline.position != null))\n}, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "f708dbb4-25c3-4ee9-a697-7821b38d5a87",
+      "name": "Fetch GSC Now",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        1760,
+        520
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "={{ 'https://www.googleapis.com/webmasters/v3/sites/' + encodeURIComponent($('Config').first().json.GSC_SITE_URL) + '/searchAnalytics/query' }}",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "googleOAuth2Api",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"startDate\": $today.minus({ days: 90 }).toFormat(\"yyyy-MM-dd\"), \"endDate\": $today.toFormat(\"yyyy-MM-dd\"), \"dimensions\": [\"query\"], \"dimensionFilterGroups\": [ { \"filters\": [ { \"dimension\": \"page\", \"operator\": \"equals\", \"expression\": $('Parse Baseline').item.json.post_url } ] } ], \"rowLimit\": 50 } }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {},
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "9afd4cf6-977e-412e-b0bb-8fcd2aab3535",
+      "name": "Compute Monitor Input",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1980,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const resp = $('Fetch GSC Now').first().json || {};\nconst rows = Array.isArray(resp.rows) ? resp.rows : [];\nlet clicks = 0, impressions = 0, posWeighted = 0;\nfor (const r of rows) {\n  const c = r.clicks || 0, im = r.impressions || 0, p = r.position || 0;\n  clicks += c; impressions += im; posWeighted += p * im;\n}\nconst position = impressions > 0 ? posWeighted / impressions : 0;\nconst pb = $('Parse Baseline').first().json;\nconst base = pb.baseline || {};\nconst now = { clicks: clicks, impressions: impressions, position: position };\nconst deltas = {\n  clicks: clicks - Number(base.clicks || 0),\n  impressions: impressions - Number(base.impressions || 0),\n  position: position - Number(base.position || 0)\n};\nconst hasData = pb.has_baseline && rows.length > 0;\nconst monitor_input = { url: pb.post_url, baseline: base, now: now, deltas: deltas, has_data: hasData };\nreturn [{ json: { monitor_input: monitor_input, monday_item_id: pb.monday_item_id, position_delta: deltas.position }, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "52296afa-030f-4066-8602-c48599f998c4",
+      "name": "Monitor LLM",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        2200,
+        520
+      ],
+      "parameters": {
+        "promptType": "define",
+        "text": "={{ JSON.stringify($('Compute Monitor Input').item.json.monitor_input) }}",
+        "hasOutputParser": true,
+        "messages": {
+          "messageValues": [
+            {
+              "type": "SystemMessagePromptTemplate",
+              "message": "You are monitoring a republished Honeybee Herb blog post for organic recovery. You receive Google Search Console metrics NOW versus the BASELINE captured at triage, plus the URL. Follow evidence discipline: read metrics bidirectionally, and handle thin or missing data explicitly (say insufficient data, do not fabricate).\n\nClassify status:\n- recovering: clicks and/or average position meaningfully improving versus baseline.\n- flat: no meaningful change in either direction.\n- decaying: clicks and/or average position meaningfully worse than baseline.\n\nGive a rationale (at most 80 words) citing the specific metric movements. Set suggest_retriage true only when the post is decaying enough to warrant re-entering the pipeline (a human decides; there is no automatic re-triage).\n\nOUTPUT: Return ONLY JSON matching: { status, rationale, suggest_retriage }."
+            }
+          ]
+        }
+      }
+    },
+    {
+      "id": "e89da602-133b-4248-9d8a-39c994c778ba",
+      "name": "Monitor Model (OpenRouter)",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenRouter",
+      "typeVersion": 1,
+      "position": [
+        2200,
+        700
+      ],
+      "parameters": {
+        "model": "={{ $('Config').first().json.MONITOR_MODEL }}",
+        "options": {
+          "temperature": 0.1,
+          "maxTokens": 500
+        }
+      },
+      "credentials": {}
+    },
+    {
+      "id": "76b791fe-096d-4de0-b317-1d6f4a1537b5",
+      "name": "Monitor Output Schema",
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        2420,
+        700
+      ],
+      "parameters": {
+        "schemaType": "manual",
+        "inputSchema": {
+          "type": "object",
+          "required": [
+            "status",
+            "rationale",
+            "suggest_retriage"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "status": {
+              "type": "string",
+              "enum": [
+                "recovering",
+                "flat",
+                "decaying"
+              ]
+            },
+            "rationale": {
+              "type": "string"
+            },
+            "suggest_retriage": {
+              "type": "boolean"
+            }
+          }
+        }
+      }
+    },
+    {
+      "id": "5d32fcbc-0154-4e98-a885-ef4abc318026",
+      "name": "Normalize Monitor Output",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2420,
+        520
+      ],
+      "parameters": {
+        "mode": "runOnceForAllItems",
+        "jsCode": "const raw = $input.first().json || {};\nconst o = raw.output || raw;\nconst cfg = $('Config').first().json;\nconst cm = $('Compute Monitor Input').first().json;\nconst status = String(o.status || 'flat');\nconst rationale = String(o.rationale || '');\nconst suggest = !!o.suggest_retriage;\nconst labelMap = { recovering: 'Recovering', flat: 'Flat', decaying: 'Decaying' };\nlet CID = {};\ntry { CID = JSON.parse(cfg.COLUMN_IDS_JSON || '{}'); } catch (e) { CID = {}; }\nconst cols = {};\nif (CID.recovery_status) cols[CID.recovery_status] = { label: labelMap[status] || 'Flat' };\nif (CID.position_delta) cols[CID.position_delta] = Number((cm.position_delta || 0).toFixed(2));\nlet body = 'Recovery status: ' + (labelMap[status] || status) + '. ' + rationale;\nif (status === 'decaying' || suggest) { body = (cfg.SPECIALIST_NOTE || 'Flagged for re-triage.') + ' ' + body; }\nbody = body.slice(0, 1900);\nconst sd = $getWorkflowStaticData('global');\nif (!sd.monitor) sd.monitor = { count: 0, byStatus: {}, decaying: 0 };\nsd.monitor.count += 1;\nsd.monitor.byStatus[status] = (sd.monitor.byStatus[status] || 0) + 1;\nif (status === 'decaying') sd.monitor.decaying += 1;\nconst writeGql = 'mutation ($boardId: ID!, $itemId: ID!, $cols: JSON!, $body: String!) { change: change_multiple_column_values(board_id: $boardId, item_id: $itemId, column_values: $cols) { id } note: create_update(item_id: $itemId, body: $body) { id } }';\nreturn [{ json: {\n  monday_item_id: cm.monday_item_id,\n  board_id: cfg.MONDAY_BOARD_ID,\n  cols_json: JSON.stringify(cols),\n  update_body: body,\n  status: status,\n  write_gql: writeGql\n}, pairedItem: { item: 0 } }];"
+      }
+    },
+    {
+      "id": "35b56dcd-0251-43a8-a04a-9c33629ffaf0",
+      "name": "Update Monday Recovery Status",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        2640,
+        520
+      ],
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.monday.com/v2",
+        "authentication": "predefinedCredentialType",
+        "nodeCredentialType": "mondayComApi",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ { \"query\": $('Normalize Monitor Output').item.json.write_gql, \"variables\": { \"boardId\": $('Normalize Monitor Output').item.json.board_id, \"itemId\": $('Normalize Monitor Output').item.json.monday_item_id, \"cols\": $('Normalize Monitor Output').item.json.cols_json, \"body\": $('Normalize Monitor Output').item.json.update_body } } }}",
+        "options": {
+          "response": {
+            "response": {
+              "neverError": true
+            }
+          }
+        }
+      },
+      "credentials": {},
+      "retryOnFail": true,
+      "maxTries": 3,
+      "waitBetweenTries": 5000,
+      "onError": "continueRegularOutput"
+    },
+    {
+      "id": "5e740749-2a2c-44f6-87cb-b7d00027f929",
+      "name": "Loop Over Published",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        880,
+        400
+      ],
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      }
+    }
+  ],
+  "connections": {
+    "Monthly Schedule": {
+      "main": [
+        [
+          {
+            "node": "Config",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Config": {
+      "main": [
+        [
+          {
+            "node": "Fetch Published Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch Published Items": {
+      "main": [
+        [
+          {
+            "node": "Extract Published Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Published Items": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Rate Limit": {
+      "main": [
+        [
+          {
+            "node": "Load Baseline Row",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Load Baseline Row": {
+      "main": [
+        [
+          {
+            "node": "Parse Baseline",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse Baseline": {
+      "main": [
+        [
+          {
+            "node": "Fetch GSC Now",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Fetch GSC Now": {
+      "main": [
+        [
+          {
+            "node": "Compute Monitor Input",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Compute Monitor Input": {
+      "main": [
+        [
+          {
+            "node": "Monitor LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monitor LLM": {
+      "main": [
+        [
+          {
+            "node": "Normalize Monitor Output",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monitor Model (OpenRouter)": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Monitor LLM",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Monitor Output Schema": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "Monitor LLM",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalize Monitor Output": {
+      "main": [
+        [
+          {
+            "node": "Update Monday Recovery Status",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Update Monday Recovery Status": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Published",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Published": {
+      "main": [
+        [
+          {
+            "node": "Monitoring Complete",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Rate Limit",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "settings": {}
+}
